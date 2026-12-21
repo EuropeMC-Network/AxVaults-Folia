@@ -43,7 +43,11 @@ public class VaultManager {
 
         CompletableFuture<VaultPlayer> cf = new CompletableFuture<>();
 
-        VaultPlayer vaultPlayer = players.computeIfAbsent(offlinePlayer.getUniqueId(), VaultPlayer::new);
+        VaultPlayer vaultPlayer = players.compute(offlinePlayer.getUniqueId(), (uuid, current) -> {
+            if (current == null) return new VaultPlayer(uuid);
+            current.updateLastAccess();
+            return current;
+        });
         if (vaultPlayer.isLoaded()) {
             ThreadUtils.runSync(() -> {
                 cf.complete(vaultPlayer);
@@ -71,6 +75,21 @@ public class VaultManager {
         if (Bukkit.getPlayer(vaultPlayer.getUUID()) != null) return;
         players.remove(vaultPlayer.getUUID());
         loadingPlayers.remove(vaultPlayer.getUUID());
+    }
+
+    public static void unloadIfUnused(@NotNull UUID uuid) {
+        players.computeIfPresent(uuid, (key, vaultPlayer) -> isUnused(vaultPlayer) ? null : vaultPlayer);
+    }
+
+    private static boolean isUnused(VaultPlayer vaultPlayer) {
+        if (!vaultPlayer.isLoaded() || loadingPlayers.containsKey(vaultPlayer.getUUID())) return false;
+        if (Bukkit.getPlayer(vaultPlayer.getUUID()) != null) return false;
+        // getPlayer hands out the player a few ticks before a vault is opened, so wait 5 seconds after the last access
+        if (System.currentTimeMillis() - vaultPlayer.getLastAccess() <= 5_000L) return false;
+        for (Vault vault : vaultPlayer.getVaultMap().values()) {
+            if (vault.isOpened() || vault.hasChanged().get()) return false;
+        }
+        return true;
     }
 
     public static List<Vault> getVaults() {

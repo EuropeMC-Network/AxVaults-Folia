@@ -5,7 +5,7 @@ import com.artillexstudios.axapi.utils.mutable.MutableInteger;
 import com.artillexstudios.axvaults.utils.VaultUtils;
 import com.artillexstudios.axvaults.vaults.Vault;
 import com.artillexstudios.axvaults.vaults.VaultManager;
-import org.bukkit.Bukkit;
+import com.artillexstudios.axvaults.vaults.VaultPlayer;
 import org.jetbrains.annotations.ApiStatus;
 
 import java.util.ArrayList;
@@ -16,7 +16,6 @@ import java.util.concurrent.TimeUnit;
 import static com.artillexstudios.axvaults.AxVaults.CONFIG;
 
 public class AutoSaveScheduler {
-    private static int autoSaveMinutes = 1;
     private static ExceptionReportingScheduledThreadPool pool = null;
     private static long lastSave = -1;
     private static long savedVaults = -1;
@@ -26,16 +25,21 @@ public class AutoSaveScheduler {
 
         List<CompletableFuture<Void>> futures = new ArrayList<>();
         try {
-            for (Vault vault : VaultManager.getVaults()) {
-                if (vault.hasChanged().get()) { // only save if the vault has been touched since the last save
-                    futures.add(VaultUtils.save(vault));
-                    saved.increment();
+            for (VaultPlayer vaultPlayer : VaultManager.getPlayers().values()) {
+                List<CompletableFuture<Void>> playerFutures = new ArrayList<>();
+                for (Vault vault : vaultPlayer.getVaultMap().values()) {
+                    if (vault.hasChanged().get()) { // only save if the vault has been touched since the last save
+                        playerFutures.add(VaultUtils.save(vault));
+                        saved.increment();
+                    }
+                    if (vault.isOpened()) continue;
+                    vault.hasChanged().set(false); // if the player is not currently editing it, set changed to false
                 }
-                if (vault.isOpened()) continue;
-                vault.hasChanged().set(false); // if the player is not currently editing it, set changed to false
-                if (Bukkit.getPlayer(vault.getUUID()) != null) continue;
-                if (System.currentTimeMillis() - vault.getLastOpen() <= (autoSaveMinutes - 1) * 1_000L) continue;
-                VaultManager.removeVault(vault);
+                futures.addAll(playerFutures);
+                // only unload after the saves are done, otherwise the next load could read old data
+                CompletableFuture.allOf(playerFutures.toArray(CompletableFuture[]::new)).thenRun(() -> {
+                    VaultManager.unloadIfUnused(vaultPlayer.getUUID());
+                });
             }
         } catch (Exception ex) {
             ex.printStackTrace();
@@ -48,7 +52,7 @@ public class AutoSaveScheduler {
     };
 
     public static void start() {
-        autoSaveMinutes = CONFIG.getInt("auto-save-minutes");
+        int autoSaveMinutes = CONFIG.getInt("auto-save-minutes");
         if (pool != null) pool.shutdown();
 
         pool = new ExceptionReportingScheduledThreadPool(1);

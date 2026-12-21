@@ -18,10 +18,12 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Stream;
 
 import static com.artillexstudios.axvaults.AxVaults.MESSAGES;
 
@@ -46,19 +48,29 @@ public class Vault implements InventoryHolder {
     }
 
     @ApiStatus.Internal
-    public void setContents(ItemStack[] items) {
+    public synchronized void setContents(ItemStack[] items) {
+        overflow.clear();
         if (storage.getSize() < items.length) {
             for (int i = 0; i < storage.getSize(); i++) {
                 storage.setItem(i, items[i]);
             }
             // if the items don't fit in the storage, add remaining to the overflow list
             for (int i = storage.getSize(); i < items.length; i++) {
-                if (items[i] == null) continue;
+                if (items[i] == null || items[i].getType().isAir()) continue;
                 overflow.add(items[i]);
             }
             return;
         }
         storage.setContents(items);
+    }
+
+    // includes the overflow, otherwise items that don't fit in the current rows would be lost on save
+    public synchronized ItemStack[] getContents() {
+        return Stream.concat(Arrays.stream(storage.getContents()), overflow.stream()).toArray(ItemStack[]::new);
+    }
+
+    public synchronized boolean isEmpty() {
+        return storage.isEmpty() && overflow.isEmpty();
     }
 
     public Inventory getStorage() {
@@ -126,8 +138,8 @@ public class Vault implements InventoryHolder {
             reload();
         }
 
-        // give back overflow items that couldn't fit in the vault
-        if (!overflow.isEmpty()) {
+        // give back overflow items that couldn't fit in the vault, but only to the owner
+        if (!overflow.isEmpty() && player.getUniqueId().equals(getUUID())) {
             dropOverFlow(player);
         }
 
@@ -136,7 +148,7 @@ public class Vault implements InventoryHolder {
         lastOpen = System.currentTimeMillis();
     }
 
-    private void dropOverFlow(@NotNull Player player) {
+    private synchronized void dropOverFlow(@NotNull Player player) {
         changed.set(true);
         for (Iterator<ItemStack> it = overflow.iterator(); it.hasNext(); ) {
             ItemStack itemStack = it.next();
@@ -152,7 +164,7 @@ public class Vault implements InventoryHolder {
 
     public void reload() {
         Inventory newStorage = Bukkit.createInventory(this, vaultPlayer.getRows() * 9, getTitle());
-        ItemStack[] contents = storage.getContents();
+        ItemStack[] contents = getContents();
 
         List<HumanEntity> viewers = new ArrayList<>(storage.getViewers());
         Iterator<HumanEntity> viewerIterator = viewers.iterator();
@@ -163,9 +175,12 @@ public class Vault implements InventoryHolder {
             viewerIterator.remove();
         }
 
-        storage.clear();
-        storage = newStorage;
-        setContents(contents);
+        // a save on another thread must not see the cleared storage
+        synchronized (this) {
+            storage.clear();
+            storage = newStorage;
+            setContents(contents);
+        }
     }
 
     private String getTitle() {

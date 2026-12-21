@@ -24,6 +24,7 @@ public class VaultPlayer {
     private final UUID uuid;
     private final ConcurrentHashMap<Integer, Vault> vaultMap = new ConcurrentHashMap<>();
     private boolean loaded = false;
+    private volatile long lastAccess = System.currentTimeMillis();
 
     public VaultPlayer(UUID uuid) {
         this.uuid = uuid;
@@ -47,6 +48,14 @@ public class VaultPlayer {
         ThreadUtils.runSync(() -> {
             cf.complete(this);
         });
+    }
+
+    public long getLastAccess() {
+        return lastAccess;
+    }
+
+    public void updateLastAccess() {
+        lastAccess = System.currentTimeMillis();
     }
 
     public ConcurrentHashMap<Integer, Vault> getVaultMap() {

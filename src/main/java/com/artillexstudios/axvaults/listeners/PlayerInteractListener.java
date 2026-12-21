@@ -18,7 +18,7 @@ import java.util.List;
 import static com.artillexstudios.axvaults.AxVaults.CONFIG;
 
 public class PlayerInteractListener implements Listener {
-    private static final Cooldown<Player> cooldown = Cooldown.create();
+    private static final Cooldown<Player> cooldown = Cooldown.createSynchronized();
     private static final List<Material> selectorMaterials = new ArrayList<>();
 
     public PlayerInteractListener() {

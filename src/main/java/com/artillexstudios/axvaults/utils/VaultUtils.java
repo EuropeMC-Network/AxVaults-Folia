@@ -37,13 +37,13 @@ public class VaultUtils {
 
     public static void serialize(Vault vault, CompletableFuture<Object> future) {
         Runnable runnable = () -> {
-            if (deleteEmptyVaults && vault.getStorage().isEmpty()) {
+            if (deleteEmptyVaults && vault.isEmpty()) {
                 future.complete(true); // delete
                 return;
             }
 
             try {
-                future.complete(Serializers.ITEM_ARRAY.serialize(vault.getStorage().getContents())); // success
+                future.complete(Serializers.ITEM_ARRAY.serialize(vault.getContents())); // success
             } catch (Exception ex) {
                 ex.printStackTrace();
                 future.complete(null); // error

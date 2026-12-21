@@ -11,8 +11,10 @@ import com.artillexstudios.axapi.libs.boostedyaml.settings.loader.LoaderSettings
 import com.artillexstudios.axapi.libs.boostedyaml.settings.updater.UpdaterSettings;
 import com.artillexstudios.axapi.metrics.AxMetrics;
 import com.artillexstudios.axapi.utils.MessageUtils;
+import com.artillexstudios.axapi.utils.PaperUtils;
 import com.artillexstudios.axapi.utils.StringUtils;
 import com.artillexstudios.axapi.utils.featureflags.FeatureFlags;
+import com.artillexstudios.axapi.utils.logging.LogUtils;
 import com.artillexstudios.axapi.utils.logging.LoggerNameFormat;
 import com.artillexstudios.axvaults.commands.CommandManager;
 import com.artillexstudios.axvaults.database.Database;
@@ -127,7 +129,12 @@ public final class AxVaults extends AxPlugin {
         if (metrics != null) metrics.cancel();
         for (Vault vault : VaultManager.getVaults()) {
             for (HumanEntity humanEntity : new ArrayList<>(vault.getInventory().getViewers())) {
-                humanEntity.closeInventory();
+                try {
+                    if (PaperUtils.isFolia() && !humanEntity.getItemOnCursor().getType().isAir() && humanEntity.getInventory().firstEmpty() == -1) continue;
+                    humanEntity.closeInventory();
+                } catch (Throwable throwable) {
+                    LogUtils.error("An exception occurred while closing a vault!", throwable);
+                }
             }
         }
 
